@@ -1,26 +1,30 @@
-import { useStore } from '../lib/store';
+import { Loading } from '../components';
+import { api } from '../lib/api';
+import { rupees } from '../lib/format';
+import { useQuery } from '../lib/hooks';
+import { Earnings as E } from '../lib/types';
 
-const rupee = (n: number) => '₹' + n.toLocaleString('en-IN');
+const LABEL: Record<string, string> = { earning: 'Online booking', commission_due: 'Cash booking (CareX share)', payout: 'Payout', adjustment: 'Adjustment' };
 
 export default function Earnings() {
-  const { earnings } = useStore();
-  const total = earnings.reduce((a, e) => a + e.amount, 0);
-  const dues = Math.round(earnings.filter((e) => e.pay === 'cash').reduce((a, e) => a + e.amount, 0) * 0.2);
+  const q = useQuery(() => api<E>('/provider/earnings'), [], 20000);
+  const d = q.data;
   return (
     <main className="scr">
       <h1>Earnings</h1>
-      <div className="card hi"><div className="mt">This week</div><h1 style={{ fontSize: 38 }}>{rupee(total)}</h1><div className="mt">Next payout Monday to your bank account</div></div>
-      <div className="grid2">
-        <div className="card"><div className="mt">Jobs</div><h2>{earnings.length}</h2></div>
-        <div className="card"><div className="mt">Wallet dues</div><h2 style={{ color: 'var(--warn)' }}>{rupee(dues)}</h2></div>
-      </div>
-      <div className="card hi" style={{ borderColor: 'rgba(245,158,11,.3)' }}><b>Cash jobs</b><div className="mt">Commission on pay-after-service bookings is deducted from your next payout. Clear dues above ₹1,000 to stay online.</div></div>
-      <div className="mt">Recent</div>
-      {earnings.length === 0 ? <div className="card dash mt" style={{ textAlign: 'center' }}>No completed jobs yet.</div> : (
-        <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          {earnings.map((e, i) => <div key={i} className="row"><span>{e.label}</span><b style={{ color: 'var(--ok)' }}>+{rupee(e.amount)}</b></div>)}
-        </div>
-      )}
+      {q.loading && !d && <Loading />}
+      {q.error && !d && <div className="banner" role="alert">{q.error.message}</div>}
+      {d && (<>
+        <div className="card hi"><div className="mt">{d.balance_paise >= 0 ? 'Wallet balance (owed to you)' : 'You owe CareX'}</div>
+          <h1 style={{ fontSize: 38, color: d.balance_paise < 0 ? 'var(--warn)' : undefined }}>{rupees(Math.abs(d.balance_paise))}</h1>
+          <div className="mt">{d.balance_paise >= 0 ? 'Paid out to your bank account. Payouts start soon; we will contact you.' : 'This is CareX\'s share of cash bookings. It is adjusted against your next earnings or collected by the CareX team.'}</div></div>
+        <div className="grid2"><div className="card"><div className="mt">Jobs done</div><h2>{d.jobs_done}</h2></div></div>
+        <div className="mt">History</div>
+        {d.entries.length === 0 ? <div className="card dash mt" style={{ textAlign: 'center' }}>No completed jobs yet.</div> : (
+          <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            {d.entries.map((e, i) => <div key={i} className="row"><span>{LABEL[e.kind] ?? e.kind}<div className="mt">{new Date(e.created_at).toLocaleDateString('en-IN')}</div></span><b style={{ color: e.amount_paise >= 0 ? 'var(--ok)' : 'var(--warn)' }}>{e.amount_paise >= 0 ? '+' : '-'}{rupees(Math.abs(e.amount_paise))}</b></div>)}
+          </div>)}
+      </>)}
     </main>
   );
 }

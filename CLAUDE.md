@@ -3,7 +3,7 @@
 CareX **provider PWA** (caregivers). Talks only to `carex-backend` (`/v1/provider`, `/v1/auth`). Native app (React Native/Flutter) comes later — keep logic portable. Plan: `../carex/docs/PLAN.md` (§3, §6).
 
 ## Stack
-React 19 + TypeScript, Vite 8, `vite-plugin-pwa` (manifest + service worker), React Router 7, plain CSS (tokens in `src/styles.css`). PWA only, no native. Docker (nginx static) later.
+React 19 + TypeScript, Vite 8, `vite-plugin-pwa` (installable PWA), React Router 7, plain CSS. Tiny stores in `src/lib`, `useQuery` with polling. Talks to `carex-backend` via `src/lib/api.ts`.
 
 ## Flow to build
 1. OTP login.
@@ -29,5 +29,7 @@ React 19 + TypeScript, Vite 8, `vite-plugin-pwa` (manifest + service worker), Re
 `npm run dev` · `npm run build` · `npm run lint` · `docker compose up`
 
 ## Status
-Built (mock, no backend yet): OTP login, 3-step onboarding, review status, home/online toggle, offer with countdown, job with start-OTP, earnings, profile. Mock state in `src/lib/store.ts`; `TODO backend` comments mark API swaps. `DEV:` buttons (simulate approval / incoming request) only show in dev.
-Run: `npm install && npm run dev` (port 5174). Check: `npm run build`.
+Production-ready phase 1, wired to the real backend (no mocks): OTP login (phone/email), onboarding wizard (photo, details, per-service rates, ID + address proof upload with client-side image compression, policy), review status polling (needs_info/rejected shows admin note and lets provider fix and resubmit), online toggle with geolocation + 45s location heartbeat + screen wake lock, offers polled every 4s shown as full-screen sheet with countdown, accept/decline, job screen (navigate, call, start with customer code, complete, cancel), earnings wallet (negative = owes CareX for cash jobs), rate editing.
+Env: `VITE_API_URL` (e.g. https://api.carexhelper.com), `VITE_LANDING_URL` (https://carexhelper.com). Deploy on Vercel (`vercel.json` included), domain below. Domain: partner.carexhelper.com.
+Run: `npm install && npm run dev` (port 5174; needs backend on :8000). Check: `npm run build`.
+Limits: PWA cannot track location or receive offers when the app is closed (needs Web Push next, native app later).

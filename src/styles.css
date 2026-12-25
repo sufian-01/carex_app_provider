@@ -50,3 +50,9 @@ label{display:block;font-size:13px;color:var(--mt);margin-bottom:6px}
 @media (prefers-reduced-motion:reduce){.ring{animation:none}.sw::after,.bar>div{transition:none}}
 .logo{height:40px;align-self:flex-start}
 .err{color:#fca5a5;font-size:14px}
+.install{display:flex;align-items:center;gap:12px;padding:12px}
+.install .btn{flex:none}
+.banner{padding:12px 14px;border-radius:12px;border:1px solid rgba(245,158,11,.3);background:rgba(245,158,11,.1);color:var(--warn);font-size:14px}
+.sugg{display:flex;flex-direction:column;gap:8px}
+.sugg button{text-align:left;min-height:48px;padding:10px 14px;background:var(--s1);border:1px solid var(--bd);border-radius:12px;color:var(--tx);font:14px Inter,sans-serif;cursor:pointer}
+.otpbig{font-family:Manrope,sans-serif;font-size:34px;letter-spacing:.3em;text-align:center}

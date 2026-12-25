@@ -1,97 +1,142 @@
-import { useState } from 'react';
-import { PhotoPicker } from '../components';
-import { setState, useStore } from '../lib/store';
+import { useEffect, useState } from 'react';
+import { ContactLink, ErrorText, Loading, PhotoPicker } from '../components';
+import { LANDING_URL } from '../config';
+import { api } from '../lib/api';
+import { rupees } from '../lib/format';
+import { errMsg, useQuery } from '../lib/hooks';
+import { resizeImage } from '../lib/image';
+import { User } from '../lib/session';
+import { Availability, Doc } from '../lib/types';
+import { useProfile } from '../profile';
 
-const SERVICES = ['Hospital companion', 'Elder care at home', 'Post-surgery support', 'Daily companionship'];
-const DOCS: { key: 'id' | 'address' | 'photo' | 'cert'; title: string; hint: string; required: boolean }[] = [
-  { key: 'id', title: 'Govt ID (Aadhaar / PAN)', hint: 'Required', required: true },
-  { key: 'address', title: 'Address proof', hint: 'Required', required: true },
-  { key: 'cert', title: 'Certificates', hint: 'Optional · nursing, first aid, training', required: false }
+const DOCS: { type: Doc['doc_type']; title: string; hint: string; required: boolean }[] = [
+  { type: 'govt_id', title: 'Govt ID (Aadhaar / PAN / Voter ID)', hint: 'Required · clear photo of the front', required: true },
+  { type: 'address_proof', title: 'Address proof', hint: 'Required · utility bill, rent agreement, Aadhaar back', required: true },
+  { type: 'certificate', title: 'Certificates', hint: 'Optional · nursing, first aid, training', required: false }
 ];
-const LANDING = import.meta.env.VITE_LANDING_URL ?? 'http://localhost:8080';
 
-export default function Onboarding() {
-  const s = useStore();
+export default function Onboarding({ user }: { user: User }) {
+  const { profile, reload } = useProfile();
+  const svc = useQuery(() => api<Availability>('/catalog/services'), []);
   const [step, setStep] = useState(1);
   const [err, setErr] = useState('');
-  const [other, setOther] = useState('');
-  const missingContact = s.phone ? 'email' : 'phone';
+  const [busy, setBusy] = useState(false);
+  const [name, setName] = useState(profile.name || user.name);
+  const [years, setYears] = useState(profile.years_exp ? String(profile.years_exp) : '');
+  const [langs, setLangs] = useState(profile.languages);
+  const [bio, setBio] = useState(profile.bio);
+  const [rates, setRates] = useState<Record<string, string>>(() => Object.fromEntries(profile.services.map((s) => [s.service_slug, String(s.rate_paise / 100)])));
+  const [policy, setPolicy] = useState(false);
 
-  function next() {
+  useEffect(() => { window.scrollTo(0, 0); }, [step]);
+  if (!svc.data) return <main className="scr"><Loading /></main>;
+
+  const toggle = (slug: string, suggested: number) => setRates((r) => { const n = { ...r }; if (slug in n) delete n[slug]; else n[slug] = String(suggested / 100); return n; });
+
+  async function saveDetails() {
     setErr('');
-    if (step === 1) {
-      if (!s.photo) return setErr('Add a clear profile photo of your face.');
-      if (s.name.trim().length < 3) return setErr('Enter your full legal name.');
-      if (other && !(/^[6-9]\d{9}$/.test(other) || /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(other))) return setErr('Enter a valid second contact or leave it empty.');
-      if (other) setState(/@/.test(other) ? { email: other.toLowerCase() } : { phone: other }); // TODO backend: verify via /v1/me/contact/otp
-      if (!s.exp) return setErr('Enter your years of experience.');
-      if (!s.services.length) return setErr('Pick at least one service.');
-      if (!s.rate || Number(s.rate) < 50) return setErr('Enter your hourly rate.');
-    }
-    if (step === 2 && !DOCS.filter((d) => d.required).every((d) => s.docs[d.key])) return setErr('Upload all required documents.');
-    setStep(step + 1);
+    if (!user.photo_url) return setErr('Add a clear photo of your face.');
+    if (name.trim().length < 2) return setErr('Enter your full legal name.');
+    if (years === '' || Number(years) > 60) return setErr('Enter your years of experience.');
+    const slugs = Object.keys(rates);
+    if (!slugs.length) return setErr('Pick at least one service.');
+    for (const s of slugs) { const v = Number(rates[s]); if (!(v >= 50 && v <= 5000)) return setErr('Hourly rates must be between ₹50 and ₹5,000.'); }
+    setBusy(true);
+    try {
+      await api('/provider/profile', { method: 'PUT', body: { name: name.trim(), years_exp: Number(years), languages: langs.trim(), bio: bio.trim() } });
+      await api('/provider/services', { method: 'PUT', body: slugs.map((s) => ({ service_slug: s, rate_paise: Math.round(Number(rates[s]) * 100) })) });
+      await reload(); setStep(2);
+    } catch (e) { setErr(errMsg(e)); } finally { setBusy(false); }
   }
-  function submit() {
-    if (!s.policy) return setErr('Please accept the policy to continue.');
-    // TODO backend: POST /v1/provider/submit-review
-    setState({ status: 'under_review' });
+
+  async function upload(type: Doc['doc_type'], f?: File) {
+    if (!f) return;
+    setErr(''); setBusy(true);
+    try {
+      let blob: Blob = f;
+      if (f.type.startsWith('image/')) blob = await resizeImage(f, 1600, false, 0.8);
+      else if (f.type !== 'application/pdf') throw new Error('Upload a photo or a PDF.');
+      if (blob.size > 5 * 1024 * 1024) throw new Error('File is too large. Max 5 MB.');
+      const fd = new FormData();
+      fd.append('doc_type', type);
+      fd.append('file', blob, f.type === 'application/pdf' ? 'doc.pdf' : 'doc.jpg');
+      await api('/provider/documents', { body: fd });
+      await reload();
+    } catch (e) { setErr(errMsg(e)); } finally { setBusy(false); }
   }
-  const toggle = (v: string) => setState({ services: s.services.includes(v) ? s.services.filter((x) => x !== v) : [...s.services, v] });
+
+  async function submit() {
+    setErr('');
+    if (!policy) return setErr('Please accept the policy to continue.');
+    setBusy(true);
+    try { await api('/provider/submit-review', { body: {} }); await reload(); } catch (e) { setErr(errMsg(e)); setBusy(false); }
+  }
+
+  const latest = (t: Doc['doc_type']) => [...profile.documents].reverse().find((d) => d.doc_type === t);
+  const docsOk = DOCS.filter((d) => d.required).every((d) => { const x = latest(d.type); return x && x.status !== 'rejected'; });
 
   return (
     <main className="scr">
       <div className="steps" aria-hidden="true">{[1, 2, 3].map((n) => <i key={n} className={n <= step ? 'd' : ''} />)}</div>
       <div className="mt">Step {step} of 3</div>
+      {profile.review_note && <div className="banner" role="alert"><b>{profile.review_status === 'rejected' ? 'Not approved' : 'More information needed'}:</b> {profile.review_note}</div>}
 
       {step === 1 && (<>
         <h1>Tell us about you</h1>
-        <PhotoPicker name={s.name} photo={s.photo} onChange={(p) => setState({ photo: p })} label="Add your photo" />
-        <div><label htmlFor="n">Full legal name</label><input id="n" className="in" value={s.name} onChange={(e) => setState({ name: e.target.value })} /></div>
-        <div><label htmlFor="e">Years of experience</label><input id="e" className="in" inputMode="numeric" value={s.exp} onChange={(e) => setState({ exp: e.target.value.replace(/\D/g, '') })} /></div>
+        <PhotoPicker user={user} label="Add your photo" />
+        <div><label htmlFor="n">Full legal name</label><input id="n" className="in" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} /></div>
+        <div><label htmlFor="e">Years of experience</label><input id="e" className="in" inputMode="numeric" value={years} onChange={(e) => setYears(e.target.value.replace(/\D/g, '').slice(0, 2))} /></div>
+        <div><label htmlFor="l">Languages you speak</label><input id="l" className="in" placeholder="Hindi, Urdu, English" value={langs} onChange={(e) => setLangs(e.target.value)} /></div>
+        <div><label htmlFor="b">About you (optional)</label><textarea id="b" className="in" rows={3} maxLength={1000} style={{ padding: 12 }} value={bio} onChange={(e) => setBio(e.target.value)} /></div>
         <div><div className="mt" style={{ marginBottom: 6 }}>Services you offer</div>
-          <div className="chips">{SERVICES.map((v) => (
-            <button key={v} type="button" className={'chip' + (s.services.includes(v) ? ' on' : '')} aria-pressed={s.services.includes(v)} onClick={() => toggle(v)}>{v}</button>))}
-          </div></div>
-        <div><label htmlFor="oc">{missingContact === 'email' ? 'Email (optional, second way to sign in)' : 'Mobile number (optional, customers may call you after booking)'}</label>
-          <input id="oc" className="in" value={other} onChange={(e) => setOther(e.target.value.trim())} inputMode={missingContact === 'email' ? 'email' : 'numeric'} /></div>
-        <div><label htmlFor="r">Your rate per hour (₹)</label><input id="r" className="in" inputMode="numeric" value={s.rate} onChange={(e) => setState({ rate: e.target.value.replace(/\D/g, '') })} /></div>
+          <div className="chips">{svc.data.services.map((s) => (
+            <button key={s.slug} type="button" className={'chip' + (s.slug in rates ? ' on' : '')} aria-pressed={s.slug in rates} onClick={() => toggle(s.slug, s.suggested_rate_paise)}>{s.name}</button>))}</div></div>
+        {svc.data.services.filter((s) => s.slug in rates).map((s) => (
+          <div key={s.slug}><label htmlFor={`r-${s.slug}`}>{s.name}: your rate per hour (₹)</label>
+            <input id={`r-${s.slug}`} className="in" inputMode="numeric" value={rates[s.slug]} onChange={(e) => setRates((r) => ({ ...r, [s.slug]: e.target.value.replace(/\D/g, '').slice(0, 4) }))} />
+            <div className="mt">Suggested: {rupees(s.suggested_rate_paise)}/hr. Customers see your rate when they pick you.</div></div>))}
+        <ContactLink user={user} />
       </>)}
 
       {step === 2 && (<>
         <h1>Verify your identity</h1>
-        <p className="tx2" style={{ margin: 0 }}>Files are stored privately. Only the CareX review team can see them.</p>
-        {DOCS.map((d) => (
-          <div key={d.key} className={'card' + (s.docs[d.key] ? '' : ' dash')} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
-            <div><b>{d.title}</b><div className="mt" style={s.docs[d.key] ? { color: 'var(--ok)' } : undefined}>{s.docs[d.key] ? 'Uploaded' : d.hint}</div></div>
-            <label className="btn sm p" style={{ margin: 0, cursor: 'pointer', color: 'var(--bg)', fontSize: 14 }}>
-              {s.docs[d.key] ? 'Replace' : 'Upload'}
-              {/* TODO backend: upload to signed URL. Mock only records that a file was chosen. */}
-              <input type="file" accept="image/*,application/pdf" hidden onChange={(e) => { if (e.target.files?.length) setState({ docs: { ...s.docs, [d.key]: true } }); }} />
-            </label>
-          </div>
-        ))}
+        <p className="tx2" style={{ margin: 0 }}>Files are stored privately. Only the CareX review team can see them. Take clear, well-lit photos.</p>
+        {DOCS.map((d) => {
+          const x = latest(d.type);
+          return (
+            <div key={d.type} className={'card' + (x ? '' : ' dash')} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+              <div><b>{d.title}</b>
+                <div className="mt" style={x ? { color: x.status === 'rejected' ? '#fca5a5' : 'var(--ok)' } : undefined}>{x ? (x.status === 'rejected' ? `Rejected${x.note ? `: ${x.note}` : ''}. Upload again.` : x.status === 'accepted' ? 'Accepted' : 'Uploaded') : d.hint}</div></div>
+              <label className="btn sm p" style={{ margin: 0, cursor: busy ? 'wait' : 'pointer', color: 'var(--bg)' }}>
+                {x ? 'Replace' : 'Upload'}
+                <input type="file" accept="image/*,application/pdf" hidden disabled={busy} onChange={(e) => { upload(d.type, e.target.files?.[0]); e.target.value = ''; }} />
+              </label>
+            </div>);
+        })}
       </>)}
 
       {step === 3 && (<>
         <h1>Our provider policy</h1>
         <div className="card tx2" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           <div>• Treat every customer with dignity and patience.</div>
-          <div>• Do not take payment outside the app, except bookings set as pay-after-service.</div>
+          <div>• Do not ask customers to pay outside the app, except bookings set as pay-after-service.</div>
           <div>• Arrive on time. Repeated no-shows lead to suspension.</div>
           <div>• Start service only with the customer's OTP.</div>
           <div>• If your rating stays below 3.5 stars, we review your account.</div>
         </div>
-        <a href={`${LANDING}/provider-policy.html`} target="_blank" rel="noreferrer" style={{ color: 'var(--pri-h)', fontSize: 14 }}>Read the full policy</a>
+        <a href={`${LANDING_URL}/provider-policy`} target="_blank" rel="noreferrer" style={{ color: 'var(--pri-h)', fontSize: 14 }}>Read the full policy</a>
         <label style={{ display: 'flex', gap: 12, alignItems: 'flex-start', color: 'var(--tx2)', fontSize: 14, cursor: 'pointer', marginBottom: 0 }}>
-          <input type="checkbox" checked={s.policy} onChange={(e) => setState({ policy: e.target.checked })} style={{ width: 24, height: 24, flex: 'none' }} />
+          <input type="checkbox" checked={policy} onChange={(e) => setPolicy(e.target.checked)} style={{ width: 24, height: 24, flex: 'none' }} />
           I have read and agree to the CareX provider policy and consent to a background check.
         </label>
       </>)}
 
-      {err && <div role="alert" className="err">{err}</div>}
+      <ErrorText error={err} />
       <div className="flex1" />
-      {step < 3 ? <button className="btn p" onClick={next}>Continue</button> : <button className="btn p" onClick={submit}>Submit for review</button>}
-      {step > 1 && <button className="btn" onClick={() => { setErr(''); setStep(step - 1); }}>Back</button>}
+      {step === 1 && <button className="btn p" onClick={saveDetails} disabled={busy}>{busy ? 'Saving…' : 'Continue'}</button>}
+      {step === 2 && <button className="btn p" onClick={() => { if (!docsOk) return setErr('Upload your ID and address proof to continue.'); setErr(''); setStep(3); }} disabled={busy}>Continue</button>}
+      {step === 3 && <button className="btn p" onClick={submit} disabled={busy}>{busy ? 'Submitting…' : 'Submit for review'}</button>}
+      {step > 1 && <button className="btn" onClick={() => { setErr(''); setStep(step - 1); }} disabled={busy}>Back</button>}
     </main>
   );
 }

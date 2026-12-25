@@ -1,4 +1,5 @@
-import { setState, reset } from '../lib/store';
+import { InstallPrompt } from '../components';
+import { logout } from '../lib/session';
 
 const items = [
   { t: 'Application submitted', d: 'Done', st: 'done' },
@@ -12,7 +13,8 @@ export default function ReviewStatus() {
     <main className="scr">
       <span className="pill warn">Under review</span>
       <h1>We're checking your documents</h1>
-      <p className="tx2" style={{ margin: 0 }}>This usually takes 1–2 working days. We'll notify you the moment it's done.</p>
+      <p className="tx2" style={{ margin: 0 }}>This usually takes 1–2 working days. This page updates by itself. Install the app so you can open it quickly when you're approved.</p>
+      <InstallPrompt />
       <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
         {items.map((i) => (
           <div key={i.t} style={{ display: 'flex', gap: 12 }}>
@@ -22,10 +24,9 @@ export default function ReviewStatus() {
           </div>
         ))}
       </div>
-      <div className="card hi"><b>If something's missing</b><div className="mt">We'll mark the document here and you can re-upload it. You won't need to start again.</div></div>
+      <div className="card hi"><b>If something's missing</b><div className="mt">We'll tell you here what to fix and you can re-upload it. You won't need to start again.</div></div>
       <div className="flex1" />
-      {import.meta.env.DEV && <button className="btn dev" onClick={() => setState({ status: 'approved' })}>DEV: simulate admin approval</button>}
-      <button className="btn" onClick={reset}>Sign out</button>
+      <button className="btn" onClick={logout}>Sign out</button>
     </main>
   );
 }

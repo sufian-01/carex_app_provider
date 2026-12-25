@@ -1,48 +1,69 @@
 import { useState } from 'react';
-import { Navigate, useNavigate } from 'react-router-dom';
-import { setState, useStore } from '../lib/store';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Avatar, ErrorText, Loading } from '../components';
+import { api } from '../lib/api';
+import { rupees } from '../lib/format';
+import { errMsg, useQuery } from '../lib/hooks';
+import { Booking } from '../lib/types';
 
 export default function JobPage() {
-  const s = useStore();
+  const { id = '' } = useParams();
   const nav = useNavigate();
+  const [poll, setPoll] = useState(4000);
+  const q = useQuery(async () => {
+    const b = await api<Booking>(`/provider/bookings/${id}`);
+    setPoll(['accepted', 'confirmed', 'in_progress'].includes(b.status) ? 4000 : 0);
+    return b;
+  }, [id], poll);
   const [code, setCode] = useState('');
+  const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
-  const job = s.job;
-  if (!job || job.stage === 'done') return <Navigate to="/" replace />;
 
-  function start() {
-    // TODO backend: POST /v1/provider/bookings/{id}/start { otp }
-    if (code !== job!.otp) return setErr('Wrong code. Ask the customer to check their app.');
-    setErr(''); setState({ job: { ...job!, stage: 'started' } });
+  async function act(path: string, body: unknown = {}) {
+    setBusy(true); setErr('');
+    try { await api(`/provider/bookings/${id}${path}`, { body }); await q.reload(); setPoll(4000); } catch (e) { setErr(errMsg(e)); } finally { setBusy(false); }
   }
-  function complete() {
-    // TODO backend: POST /v1/provider/bookings/{id}/complete
-    setState({ job: { ...job!, stage: 'done' }, earnings: [{ label: `${job!.customer} · ${job!.pay}`, amount: job!.earn, pay: job!.pay }, ...s.earnings] });
-    nav('/earnings', { replace: true });
-  }
+  const b = q.data;
+  if (!b) return <main className="scr">{q.loading ? <Loading /> : <><div className="banner" role="alert">{q.error?.message ?? 'Job not found'}</div><Link to="/" className="btn">Home</Link></>}</main>;
+  const Back = <button className="btn sm" onClick={() => nav('/')} aria-label="Home">‹ Home</button>;
+  const collect = b.pay_mode === 'cash' ? b.total_paise - b.cash_lock_paise : 0;
 
-  return (
+  if (b.status === 'accepted') return (
+    <main className="scr">{Back}<span className="pill warn">Waiting for customer</span><h1>You got the booking</h1>
+      <p className="tx2">The customer needs to confirm. This page updates by itself. Please don't leave yet.</p>
+      <div className="card"><b>{b.service_name}</b><div className="mt">{b.hours} hrs · {b.scheduled_at ? new Date(b.scheduled_at).toLocaleString('en-IN') : 'Now'}</div></div>
+      <ErrorText error={err} /><div className="flex1" /><button className="btn" disabled={busy} onClick={() => confirm('Cancel this job?') && act('/cancel', { reason: 'Provider cancelled' })}>Cancel job</button></main>);
+
+  if (b.status === 'confirmed' || b.status === 'in_progress') return (
     <main className="scr">
-      <span className="pill pri">{job.stage === 'enroute' ? 'Heading to customer' : 'Service in progress'}</span>
-      <h1>{job.customer}</h1>
-      <div className="card"><div className="mt">Address</div><div>{job.address}</div><div className="mt" style={{ marginTop: 4 }}>Note: {job.note}</div></div>
-      <div style={{ display: 'flex', gap: 10 }}>
-        <a className="btn p" style={{ flex: 1 }} target="_blank" rel="noreferrer" href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(job.address)}`}>Navigate</a>
-        <a className="btn" style={{ flex: 1 }} href="tel:+910000000000">Call</a>
+      {Back}
+      <span className="pill pri">{b.status === 'confirmed' ? 'Head to the customer' : 'Service in progress'}</span>
+      <div className="card" style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
+        <Avatar name={b.customer?.name ?? ''} src={b.customer?.photo_url} />
+        <div className="flex1"><b>{b.customer?.name || 'Customer'}</b><div className="mt">{b.service_name} · {b.hours} hrs</div></div>
+        {b.customer?.phone && <a className="btn sm" href={`tel:+${b.customer.phone}`}>Call</a>}
       </div>
-      {job.stage === 'enroute' ? (
+      <div className="card"><div className="mt">Address</div><div>{b.address_line}</div>{b.note && <div className="mt" style={{ marginTop: 6 }}>Note: {b.note}</div>}</div>
+      <a className="btn p" target="_blank" rel="noreferrer" href={`https://www.google.com/maps/dir/?api=1&destination=${b.lat},${b.lng}`}>Navigate</a>
+      {b.status === 'confirmed' ? (
         <div className="card hi">
-          <label htmlFor="otp">Enter customer's 4-digit code to start</label>
-          <input id="otp" className="in" inputMode="numeric" maxLength={4} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} style={{ textAlign: 'center', fontSize: 22, letterSpacing: '.3em' }} />
-          {err && <div role="alert" className="err" style={{ marginTop: 8 }}>{err}</div>}
-          {import.meta.env.DEV && <div className="mt" style={{ marginTop: 8 }}>Demo code: {job.otp}</div>}
-        </div>
-      ) : (
-        <div className="card hi"><b>Service started</b><div className="mt">Tap complete when the visit is finished.</div></div>
-      )}
+          <label htmlFor="otp">Enter the customer's 4-digit code to start</label>
+          <input id="otp" className="in" inputMode="numeric" maxLength={4} autoComplete="one-time-code" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} style={{ textAlign: 'center', fontSize: 22, letterSpacing: '.3em' }} />
+        </div>) : <div className="card hi"><b>Service started</b><div className="mt">Tap complete when the visit is finished.</div></div>}
+      <div className="mt" style={{ textAlign: 'center' }}>{b.pay_mode === 'online' ? 'Paid online. Nothing to collect.' : `Collect ${rupees(collect)} from the customer (cash or UPI).`}</div>
+      <ErrorText error={err} />
       <div className="flex1" />
-      <div className="mt" style={{ textAlign: 'center' }}>Payment: {job.pay === 'online' ? 'online · already paid' : 'collect cash/UPI from customer'}</div>
-      {job.stage === 'enroute' ? <button className="btn p" disabled={code.length !== 4} onClick={start}>Start service</button> : <button className="btn ok" onClick={complete}>Complete service</button>}
-    </main>
-  );
+      {b.status === 'confirmed'
+        ? <button className="btn p" disabled={busy || code.length !== 4} onClick={() => act('/start', { code })}>Start service</button>
+        : <button className="btn ok" disabled={busy} onClick={() => confirm('Mark this service as complete?') && act('/complete')}>Complete service</button>}
+      {b.status === 'confirmed' && <button className="btn" disabled={busy} onClick={() => confirm('Cancel this job? Repeated cancellations affect your account.') && act('/cancel', { reason: 'Provider cancelled' })}>Cancel job</button>}
+    </main>);
+
+  if (b.status === 'completed') return (
+    <main className="scr">{Back}<span className="pill ok">Completed</span><h1>Well done</h1>
+      <div className="card"><div className="row"><span>Booking total</span><b>{rupees(b.total_paise)}</b></div>
+        <div className="mt">{b.pay_mode === 'online' ? 'Your earnings are added to your wallet.' : `Make sure you collected ${rupees(collect)} from the customer. CareX's share is deducted from your wallet.`}</div></div>
+      <div className="flex1" /><Link to="/earnings" className="btn p">See earnings</Link></main>);
+
+  return <main className="scr">{Back}<h1>Job {b.status === 'cancelled' ? 'cancelled' : 'closed'}</h1><p className="tx2">This job is no longer active.</p><Link to="/" className="btn p">Back to home</Link></main>;
 }
