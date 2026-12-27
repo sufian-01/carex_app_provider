@@ -7,7 +7,7 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['logo.png', 'icon.svg', 'apple-touch-icon.png'],
+      includeAssets: ['logo-wordmark.png', 'logo-mark.png', 'favicon.png', 'apple-touch-icon.png'],
       manifest: {
         id: '/',
         name: 'CareX Partner',

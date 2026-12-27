@@ -47,7 +47,7 @@ export default function Login() {
   const both = channels.phone && channels.email;
   return (
     <main className="scr" style={{ justifyContent: 'center' }}>
-      <img src="/logo.png" alt="CareX" className="logo" />
+      <div className="brand"><img src="/logo-wordmark.png" alt="CareX" width={196} height={60} /><span>Care when you need it. Help when it matters.</span><span className="pill ok" style={{ alignSelf: "center" }}>Partner app</span></div>
       <h1>{COPY.title}</h1>
       <p className="tx2" style={{ margin: 0 }}>{COPY.sub}</p>
       <InstallPrompt />
