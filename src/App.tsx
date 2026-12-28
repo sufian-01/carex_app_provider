@@ -38,9 +38,9 @@ function Provider() {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
         <nav className="nav" aria-label="Main">
-          <NavLink to="/" end className={cls}>Home</NavLink>
-          <NavLink to="/earnings" className={cls}>Earnings</NavLink>
-          <NavLink to="/profile" className={cls}>Profile</NavLink>
+          <NavLink to="/" end className={cls}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/></svg>Home</NavLink>
+          <NavLink to="/earnings" className={cls}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><path d="M4 7V6a2 2 0 0 1 2-2h11"/><circle cx="16" cy="13.5" r="1.2"/></svg>Earnings</NavLink>
+          <NavLink to="/profile" className={cls}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.5-7 8-7s8 3 8 7"/></svg>Profile</NavLink>
         </nav>
       </div>
     </ProfileCtx.Provider>

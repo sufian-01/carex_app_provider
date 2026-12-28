@@ -106,7 +106,7 @@ export default function Onboarding({ user }: { user: User }) {
           return (
             <div key={d.type} className={'card' + (x ? '' : ' dash')} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
               <div><b>{d.title}</b>
-                <div className="mt" style={x ? { color: x.status === 'rejected' ? '#fca5a5' : 'var(--ok)' } : undefined}>{x ? (x.status === 'rejected' ? `Rejected${x.note ? `: ${x.note}` : ''}. Upload again.` : x.status === 'accepted' ? 'Accepted' : 'Uploaded') : d.hint}</div></div>
+                <div className="mt" style={x ? { color: x.status === 'rejected' ? 'var(--bad)' : 'var(--ok)' } : undefined}>{x ? (x.status === 'rejected' ? `Rejected${x.note ? `: ${x.note}` : ''}. Upload again.` : x.status === 'accepted' ? 'Accepted' : 'Uploaded') : d.hint}</div></div>
               <label className="btn sm p" style={{ margin: 0, cursor: busy ? 'wait' : 'pointer', color: 'var(--bg)' }}>
                 {x ? 'Replace' : 'Upload'}
                 <input type="file" accept="image/*,application/pdf" hidden disabled={busy} onChange={(e) => { upload(d.type, e.target.files?.[0]); e.target.value = ''; }} />

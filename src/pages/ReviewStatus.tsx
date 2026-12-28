@@ -18,7 +18,7 @@ export default function ReviewStatus() {
       <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
         {items.map((i) => (
           <div key={i.t} style={{ display: 'flex', gap: 12 }}>
-            <span aria-hidden="true" style={{ width: 22, height: 22, borderRadius: '50%', flex: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, fontWeight: 800,
+            <span aria-hidden="true" style={{ width: 22, height: 22, borderRadius: '50%', flex: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, fontWeight: 600,
               ...(i.st === 'done' ? { background: 'var(--ok)', color: 'var(--bg)' } : { border: `2px solid ${i.st === 'now' ? 'var(--warn)' : '#475569'}` }) }}>{i.st === 'done' ? '✓' : ''}</span>
             <div><b style={i.st === 'todo' ? { color: 'var(--mt)' } : undefined}>{i.t}</b>{i.d && <div className="mt">{i.d}</div>}</div>
           </div>
