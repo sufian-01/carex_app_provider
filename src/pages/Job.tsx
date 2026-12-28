@@ -25,6 +25,7 @@ export default function JobPage() {
   }
   const b = q.data;
   if (!b) return <main className="scr">{q.loading ? <Loading /> : <><div className="banner" role="alert">{q.error?.message ?? 'Job not found'}</div><Link to="/" className="btn">Home</Link></>}</main>;
+  const Report = <Link to={`/report?booking=${b.id}`} className="mt" style={{ textAlign: 'center', textDecoration: 'underline', padding: 8 }}>Report a problem with this job</Link>;
   const Back = <button className="btn sm" onClick={() => nav('/')} aria-label="Home">‹ Home</button>;
   const collect = b.pay_mode === 'cash' ? b.total_paise - b.cash_lock_paise : 0;
 
@@ -57,13 +58,14 @@ export default function JobPage() {
         ? <button className="btn p" disabled={busy || code.length !== 4} onClick={() => act('/start', { code })}>Start service</button>
         : <button className="btn ok" disabled={busy} onClick={() => confirm('Mark this service as complete?') && act('/complete')}>Complete service</button>}
       {b.status === 'confirmed' && <button className="btn" disabled={busy} onClick={() => confirm('Cancel this job? Repeated cancellations affect your account.') && act('/cancel', { reason: 'Provider cancelled' })}>Cancel job</button>}
+      {Report}
     </main>);
 
   if (b.status === 'completed') return (
     <main className="scr">{Back}<span className="pill ok">Completed</span><h1>Well done</h1>
       <div className="card"><div className="row"><span>Booking total</span><b>{rupees(b.total_paise)}</b></div>
         <div className="mt">{b.pay_mode === 'online' ? 'Your earnings are added to your wallet.' : `Make sure you collected ${rupees(collect)} from the customer. CareX's share is deducted from your wallet.`}</div></div>
-      <div className="flex1" /><Link to="/earnings" className="btn p">See earnings</Link></main>);
+      <div className="flex1" /><Link to="/earnings" className="btn p">See earnings</Link>{Report}</main>);
 
   return <main className="scr">{Back}<h1>Job {b.status === 'cancelled' ? 'cancelled' : 'closed'}</h1><p className="tx2">This job is no longer active.</p><Link to="/" className="btn p">Back to home</Link></main>;
 }

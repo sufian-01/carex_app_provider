@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { ContactLink, ErrorText, InstallPrompt, PhotoPicker } from '../components';
 import { LANDING_URL } from '../config';
 import { api } from '../lib/api';
@@ -43,6 +44,7 @@ export default function Profile() {
         <button className="btn" onClick={save}>Save rates</button>
         {msg && <div role="status" className="mt">{msg}</div>}<ErrorText error={err} />
       </div>
+      <Link to="/report" className="btn">Report a problem or safety concern</Link>
       <InstallPrompt />
       <a className="mt" href={`${LANDING_URL}/provider-policy`} style={{ textAlign: 'center' }}>Provider policy</a>
       <div className="flex1" />

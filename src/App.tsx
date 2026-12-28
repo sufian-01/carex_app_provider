@@ -10,6 +10,7 @@ import JobPage from './pages/Job';
 import Login from './pages/Login';
 import Onboarding from './pages/Onboarding';
 import Profile from './pages/Profile';
+import Report from './pages/Report';
 import ReviewStatus from './pages/ReviewStatus';
 import { ProfileCtx } from './profile';
 
@@ -33,6 +34,7 @@ function Provider() {
           <Route path="/job/:id" element={<JobPage />} />
           <Route path="/earnings" element={<Earnings />} />
           <Route path="/profile" element={<Profile />} />
+          <Route path="/report" element={<Report />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
         <nav className="nav" aria-label="Main">
