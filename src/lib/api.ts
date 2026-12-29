@@ -1,4 +1,5 @@
 import { API_ORIGIN, ROLE } from '../config';
+import { ensureAwake, markAsleep } from './wake';
 
 const BASE = `${API_ORIGIN}/v1`;
 const KEY = `carex-auth-${ROLE}`;
@@ -38,8 +39,9 @@ export async function api<T = void>(path: string, init: { method?: string; body?
     if (init.auth !== false && tokens) headers.Authorization = `Bearer ${tokens.access}`;
     return fetch(BASE + path, { method: init.method ?? (init.body !== undefined ? 'POST' : 'GET'), headers, body: init.body === undefined ? undefined : isForm ? (init.body as FormData) : JSON.stringify(init.body) });
   };
+  await ensureAwake();
   let r: Response;
-  try { r = await send(); } catch { throw new ApiError(0, 'network', 'No internet connection. Check and try again.'); }
+  try { r = await send(); } catch { markAsleep(); throw new ApiError(0, 'network', 'No internet connection. Check and try again.'); }
   if (r.status === 401 && tokens && init.auth !== false) {
     refreshing ??= doRefresh().finally(() => { refreshing = null; });
     if (await refreshing) { try { r = await send(); } catch { throw new ApiError(0, 'network', 'No internet connection. Check and try again.'); } } else { authLost(); }
